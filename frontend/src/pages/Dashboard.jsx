@@ -1,0 +1,12 @@
+import { useCallback } from 'react'
+import { Link } from 'react-router-dom'
+import { ErrorState, LoadingState } from '../components/common/StateMessage.jsx'
+import StatusBadge from '../components/common/StatusBadge.jsx'
+import { useApiResource } from '../hooks/useApiResource.js'
+import { getStats } from '../services/api.js'
+
+export default function Dashboard() {
+  const requestStats = useCallback(() => getStats(), [])
+  const { data: stats, error, loading, reload } = useApiResource(requestStats)
+  return <><section className="overview"><div><p className="eyebrow">Repository overview</p><h2>Facebook Ego Network dataset</h2><p>The backend reads the Stanford SNAP edge list, extracts numeric user IDs, records friendship degree, and prepares the sorted IDs for Binary Search.</p></div><a className="button secondary" href="https://snap.stanford.edu/data/ego-Facebook.html" target="_blank" rel="noreferrer">Dataset source ↗</a></section>{loading && <LoadingState />}{error && <ErrorState message={error} onRetry={reload} />}{stats && <><section className="stat-grid" aria-label="Dataset statistics"><div className="stat"><span>Total users</span><strong>{stats.totalUsers.toLocaleString()}</strong><small>Unique numeric IDs</small></div><div className="stat"><span>Friendship edges</span><strong>{stats.totalFriendshipEdges.toLocaleString()}</strong><small>Undirected connections</small></div><div className="stat"><span>Dataset status</span><StatusBadge active={stats.datasetLoaded} activeLabel="Loaded" inactiveLabel="Unavailable" /><small>Read by the C++ backend</small></div></section><section className="content-grid"><article className="panel"><h2>Dataset details</h2><dl className="detail-list"><div><dt>File</dt><dd className="monospace">facebook_combined.txt</dd></div><div><dt>Representation</dt><dd>Edge list: each line is one friendship connection.</dd></div><div><dt>Nodes and edges</dt><dd>A node is a user; an edge is a friendship.</dd></div></dl></article><article className="panel"><h2>Algorithm workspace</h2><p>Compare loop-based and recursive Binary Search over the same sorted list of original user IDs. Sorting and dataset loading are excluded from measured search time.</p><div className="shortcut-links"><Link to="/users">Explore users →</Link><Link to="/comparison">Compare algorithms →</Link><Link to="/performance">View measurements →</Link></div></article></section></>}</>
+}
