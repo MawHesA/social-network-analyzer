@@ -67,7 +67,7 @@ Open `http://localhost:5173`.
 
 ## Screenshots
 
-Screenshots have not been added to this repository. Add project screenshots here when available.
+Kapan - kapan
 
 ## Documentation
 
