@@ -34,5 +34,13 @@ add_executable(binary_search_test
 )
 target_include_directories(binary_search_test PRIVATE include)
 
+add_executable(configured_benchmark_test
+    tests/configured_benchmark_test.cpp
+    src/benchmark.cpp
+    src/binary_search.cpp
+)
+target_include_directories(configured_benchmark_test PRIVATE include)
+
 enable_testing()
 add_test(NAME binary_search_test COMMAND binary_search_test)
+add_test(NAME configured_benchmark_test COMMAND configured_benchmark_test)

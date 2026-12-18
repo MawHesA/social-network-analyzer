@@ -100,3 +100,72 @@ BenchmarkResults runBenchmark(const Dataset& dataset) {
     results.valid = true;
     return results;
 }
+
+static long long measureConfiguredSearch(const Dataset& dataset, int size, int target,
+    int repetitions, bool recursive, volatile int& checksum) {
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    for (int trial = 0; trial < repetitions; trial++) {
+        if (recursive) {
+            checksum += binarySearchRecursive(const_cast<int*>(dataset.userIds), 0, size - 1, target);
+        } else {
+            checksum += binarySearchIterative(const_cast<int*>(dataset.userIds), size, target);
+        }
+    }
+    std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now();
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count() / repetitions;
+}
+
+ConfiguredBenchmarkResults runConfiguredBenchmark(const Dataset& dataset,
+    const int inputSizes[], int inputSizeCount, int target, int repetitions) {
+    ConfiguredBenchmarkResults results{};
+    results.repetitions = repetitions;
+
+    if (!dataset.loaded || dataset.totalUsers == 0 || inputSizeCount < 1
+        || inputSizeCount > MAX_CONFIGURED_BENCHMARK_SIZES || repetitions < 1) {
+        return results;
+    }
+
+    volatile int checksum = 0;
+    for (int i = 0; i < inputSizeCount; i++) {
+        int size = inputSizes[i];
+        if (size < 1 || size > dataset.totalUsers) {
+            return results;
+        }
+
+        int iterativeIndex = binarySearchIterative(const_cast<int*>(dataset.userIds), size, target);
+        int recursiveIndex = binarySearchRecursive(const_cast<int*>(dataset.userIds), 0, size - 1, target);
+        if (iterativeIndex != recursiveIndex) {
+            return results;
+        }
+
+        // Warm-up calls are deliberately outside the measured sections.
+        for (int warmup = 0; warmup < 10; warmup++) {
+            checksum += binarySearchIterative(const_cast<int*>(dataset.userIds), size, target);
+            checksum += binarySearchRecursive(const_cast<int*>(dataset.userIds), 0, size - 1, target);
+        }
+
+        ConfiguredBenchmarkItem& item = results.items[results.count];
+        item.inputSize = size;
+        item.target = target;
+        item.iterativeIndex = iterativeIndex;
+        item.recursiveIndex = recursiveIndex;
+        item.found = iterativeIndex != -1;
+
+        // Alternate the first measured implementation to reduce order bias.
+        if (i % 2 == 0) {
+            item.iterativeAverageNanoseconds = measureConfiguredSearch(
+                dataset, size, target, repetitions, false, checksum);
+            item.recursiveAverageNanoseconds = measureConfiguredSearch(
+                dataset, size, target, repetitions, true, checksum);
+        } else {
+            item.recursiveAverageNanoseconds = measureConfiguredSearch(
+                dataset, size, target, repetitions, true, checksum);
+            item.iterativeAverageNanoseconds = measureConfiguredSearch(
+                dataset, size, target, repetitions, false, checksum);
+        }
+        results.count++;
+    }
+
+    results.valid = true;
+    return results;
+}

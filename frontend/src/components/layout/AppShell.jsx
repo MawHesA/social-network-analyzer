@@ -4,7 +4,7 @@ import { getHealth } from '../../services/api.js'
 import StatusBadge from '../common/StatusBadge.jsx'
 import Sidebar from '../navigation/Sidebar.jsx'
 
-const pageTitles = { '/': ['Dashboard', 'Dataset overview'], '/users': ['User Explorer', 'Search and inspect numeric user IDs'], '/comparison': ['Algorithm Comparison', 'Iterative and recursive Binary Search'], '/performance': ['Performance Analysis', 'Measured search performance'], '/about': ['About Project', 'Academic project information'] }
+const pageTitles = { '/': ['Dashboard', 'Dataset overview'], '/users': ['User Explorer', 'Search and inspect numeric user IDs'], '/comparison': ['Algorithm Comparison', 'Iterative and recursive Binary Search'], '/benchmark': ['Algorithm Performance Benchmark', 'Configure and compare Binary Search measurements'], '/performance': ['Performance Analysis', 'Measured search performance'], '/about': ['About Project', 'Academic project information'] }
 
 export default function AppShell({ children }) {
   const location = useLocation()

@@ -61,6 +61,36 @@ static bool parseInteger(const std::string& text, int& value) {
     return true;
 }
 
+static bool parseInputSizes(const std::string& text, int values[], int& count) {
+    if (text.empty()) {
+        return false;
+    }
+
+    int start = 0;
+    while (start < static_cast<int>(text.size())) {
+        if (count >= MAX_CONFIGURED_BENCHMARK_SIZES) {
+            return false;
+        }
+        int comma = start;
+        while (comma < static_cast<int>(text.size()) && text[comma] != ',') {
+            comma++;
+        }
+        int value;
+        if (comma == start || !parseInteger(text.substr(start, comma - start), value)) {
+            return false;
+        }
+        values[count++] = value;
+        if (comma == static_cast<int>(text.size())) {
+            break;
+        }
+        start = comma + 1;
+        if (start == static_cast<int>(text.size())) {
+            return false;
+        }
+    }
+    return count > 0;
+}
+
 void runApiServer(Dataset& dataset) {
     httplib::Server server;
 
@@ -164,9 +194,79 @@ void runApiServer(Dataset& dataset) {
         sendJson(response, body);
     });
 
-    server.Get("/api/benchmark", [&dataset](const httplib::Request&, httplib::Response& response) {
+    server.Get("/api/benchmark", [&dataset](const httplib::Request& request, httplib::Response& response) {
         if (!dataset.loaded) {
             sendJson(response, "{\"error\":\"Dataset is not loaded.\"}", 503);
+            return;
+        }
+
+        bool hasInputSizes = request.has_param("inputSizes");
+        bool hasTarget = request.has_param("target");
+        if (hasInputSizes != hasTarget) {
+            sendJson(response, "{\"error\":\"inputSizes and target are required together.\"}", 400);
+            return;
+        }
+
+        if (hasInputSizes) {
+            int inputSizes[MAX_CONFIGURED_BENCHMARK_SIZES]{};
+            int inputSizeCount = 0;
+            if (!parseInputSizes(request.get_param_value("inputSizes"), inputSizes, inputSizeCount)) {
+                sendJson(response, "{\"error\":\"inputSizes must be one or more comma-separated integers.\"}", 400);
+                return;
+            }
+            for (int i = 0; i < inputSizeCount; i++) {
+                if (inputSizes[i] < 1 || inputSizes[i] > dataset.totalUsers) {
+                    sendJson(response, "{\"error\":\"Each input size must be between 1 and the loaded dataset size.\"}", 400);
+                    return;
+                }
+            }
+
+            int target;
+            if (!parseInteger(request.get_param_value("target"), target)) {
+                sendJson(response, "{\"error\":\"target must be an integer.\"}", 400);
+                return;
+            }
+            int repetitions = 1000;
+            if (request.has_param("repetitions")
+                && !parseInteger(request.get_param_value("repetitions"), repetitions)) {
+                sendJson(response, "{\"error\":\"repetitions must be an integer.\"}", 400);
+                return;
+            }
+            if (repetitions < 1 || repetitions > 1000000) {
+                sendJson(response, "{\"error\":\"repetitions must be between 1 and 1000000.\"}", 400);
+                return;
+            }
+
+            ConfiguredBenchmarkResults results = runConfiguredBenchmark(
+                dataset, inputSizes, inputSizeCount, target, repetitions);
+            if (!results.valid) {
+                sendJson(response, "{\"error\":\"Benchmark could not verify matching search results.\"}", 500);
+                return;
+            }
+
+            std::string body = "{\"success\":true,\"datasetSize\":" + std::to_string(dataset.totalUsers)
+                + ",\"target\":" + std::to_string(target)
+                + ",\"unit\":\"nanoseconds\",\"repetitions\":" + std::to_string(repetitions)
+                + ",\"results\":[";
+            for (int i = 0; i < results.count; i++) {
+                if (i > 0) body += ",";
+                const ConfiguredBenchmarkItem& item = results.items[i];
+                std::string faster = "equal";
+                if (item.iterativeAverageNanoseconds < item.recursiveAverageNanoseconds) faster = "iterative";
+                if (item.recursiveAverageNanoseconds < item.iterativeAverageNanoseconds) faster = "recursive";
+                body += "{\"inputSize\":" + std::to_string(item.inputSize)
+                    + ",\"target\":" + std::to_string(item.target)
+                    + ",\"searchStatus\":\"" + (item.found ? "successful" : "unsuccessful")
+                    + "\",\"iterative\":{\"found\":" + boolJson(item.found)
+                    + ",\"index\":" + std::to_string(item.iterativeIndex)
+                    + ",\"averageTime\":" + std::to_string(item.iterativeAverageNanoseconds)
+                    + "},\"recursive\":{\"found\":" + boolJson(item.found)
+                    + ",\"index\":" + std::to_string(item.recursiveIndex)
+                    + ",\"averageTime\":" + std::to_string(item.recursiveAverageNanoseconds)
+                    + "},\"fasterAlgorithm\":\"" + faster + "\"}";
+            }
+            body += "]}";
+            sendJson(response, body);
             return;
         }
 

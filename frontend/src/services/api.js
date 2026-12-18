@@ -18,5 +18,8 @@ export const getHealth = () => get('/health')
 export const getStats = () => get('/stats')
 export const getUsers = (limit, offset) => get('/users', { params: { limit, offset } })
 export const searchUser = (userId) => get('/users/search', { params: { id: userId } })
-export const getBenchmark = () => get('/benchmark')
+export const getBenchmark = (inputSizes, target, repetitions) => {
+  if (inputSizes === undefined) return get('/benchmark')
+  return get('/benchmark', { params: { inputSizes, target, ...(repetitions ? { repetitions } : {}) } })
+}
 export default api
